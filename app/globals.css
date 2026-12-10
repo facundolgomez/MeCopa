@@ -1,0 +1,75 @@
+@import "tailwindcss";
+
+/* ======== Paleta MeCopa: cambiá los colores acá ======== */
+:root {
+  --bg: #ffffff;
+  --surface: #f6f6f4;
+  --text: #111111;
+  --text-muted: #6b6b6b;
+  --border: #e7e7e4;
+  --accent: #ff5a1f;
+  --accent-hover: #e64a12;
+  --on-accent: #ffffff;
+  --success: #16a34a;
+  --disabled: #9ca3af;
+
+  --tag-futbol: #e8f5e9;
+  --tag-cine: #ede7f6;
+  --tag-comida: #fff3e0;
+  --tag-birra: #fff8e1;
+  --tag-rio: #e3f2fd;
+  --tag-musica: #fce4ec;
+  --tag-boliche: #f3e5f5;
+  --tag-lectura: #efebe9;
+  --tag-juegos: #e0f7fa;
+  --tag-deporte: #f1f8e9;
+  --tag-otro: #f5f5f5;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-ink: var(--text);
+  --color-muted: var(--text-muted);
+  --color-line: var(--border);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-on-accent: var(--on-accent);
+  --color-success: var(--success);
+  --color-disabled: var(--disabled);
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-bricolage), ui-sans-serif, system-ui, sans-serif;
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--text);
+}
+
+body {
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Fila de chips con scroll horizontal sin barra visible */
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+@keyframes sheet-up {
+  from { transform: translateY(100%); }
+  to { transform: translateY(0); }
+}
+@keyframes pop-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.animate-sheet { animation: sheet-up 0.25s ease-out; }
+.animate-pop { animation: pop-in 0.2s ease-out; }
+@media (min-width: 640px) {
+  .animate-sheet { animation: pop-in 0.2s ease-out; }
+}
