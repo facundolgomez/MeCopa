@@ -13,6 +13,8 @@ import ConfirmModal from "./ConfirmModal";
 import Filters, { EMPTY_FILTERS, type FilterState } from "./Filters";
 import { useToast } from "./Toast";
 
+const IMAGE_BUCKET = "plan-images";
+
 /** Traduce los errores de la base a mensajes claros */
 function dbErrorMessage(error: { code?: string; message: string }): string {
   if (error.code === "23505") return "Ya estás en este plan.";
@@ -158,9 +160,27 @@ export default function Dashboard() {
     setShowForm(true);
   }
 
-  async function createPlan(newPlan: NewPlan): Promise<string | null> {
+  async function createPlan(newPlan: NewPlan, image: File | null): Promise<string | null> {
+    if (!user) return "Iniciá sesión para publicar.";
+
+    // 1) Subimos la foto (si hay) a plan-images/<user_id>/<archivo>
+    let imagePath: string | null = null;
+    if (image) {
+      const ext = image.type.split("/")[1] === "jpeg" ? "jpg" : image.type.split("/")[1];
+      imagePath = `${user.id}/${crypto.randomUUID()}.${ext}`;
+      const { error: upErr } = await supabase.storage
+        .from(IMAGE_BUCKET)
+        .upload(imagePath, image, { contentType: image.type });
+      if (upErr) return "No pudimos subir la foto. Probá con otra o publicá sin foto.";
+      newPlan.image_url = supabase.storage.from(IMAGE_BUCKET).getPublicUrl(imagePath).data.publicUrl;
+    }
+
+    // 2) Creamos el plan
     const { error } = await supabase.from("plans").insert(newPlan);
-    if (error) return "No pudimos publicar el plan. Revisá los datos y probá de nuevo.";
+    if (error) {
+      if (imagePath) await supabase.storage.from(IMAGE_BUCKET).remove([imagePath]);
+      return "No pudimos publicar el plan. Revisá los datos y probá de nuevo.";
+    }
     setShowForm(false);
     toast("Plan publicado");
     await load();
@@ -178,6 +198,9 @@ export default function Dashboard() {
     setPlans((prev) => prev.filter((p) => p.id !== plan.id));
     setParticipants((prev) => prev.filter((p) => p.plan_id !== plan.id));
     toast("Plan borrado");
+    // Limpiamos la foto del Storage (si falla, no pasa nada)
+    const path = plan.image_url?.split(`/${IMAGE_BUCKET}/`)[1];
+    if (path) supabase.storage.from(IMAGE_BUCKET).remove([decodeURIComponent(path)]);
   }
 
   const userGender = (user?.user_metadata?.gender as Gender | undefined) ?? null;

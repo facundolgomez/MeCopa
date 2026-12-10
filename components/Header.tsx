@@ -23,7 +23,7 @@ export default function Header({
     <header className="sticky top-0 z-30 border-b border-line bg-bg/90 backdrop-blur">
       <div className="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3">
         <div className="min-w-0">
-          <h1 className="font-display text-2xl font-extrabold leading-none tracking-tight">
+          <h1 className="font-display text-xl font-extrabold sm:text-2xl leading-none tracking-tight">
             MeCopa<span className="text-accent">.</span>
           </h1>
           <p className="mt-1 truncate text-xs text-muted sm:text-sm">Armá tu finde en Rosario</p>
@@ -32,7 +32,7 @@ export default function Header({
         <div className="flex shrink-0 items-center gap-2">
           <button
             onClick={onPublish}
-            className="flex items-center gap-1.5 rounded-full bg-accent px-4 py-2 text-sm font-semibold text-on-accent transition hover:bg-accent-hover"
+            className="flex items-center gap-1.5 rounded-full bg-accent px-3 py-2 sm:px-4 text-sm font-semibold text-on-accent transition hover:bg-accent-hover"
           >
             <Plus className="h-4 w-4" />
             <span>Publicar plan</span>
@@ -65,7 +65,7 @@ export default function Header({
           ) : (
             <button
               onClick={onLogin}
-              className="rounded-full border border-line px-4 py-2 text-sm font-medium transition hover:bg-surface"
+              className="rounded-full border border-line px-3 py-2 text-sm sm:px-4 font-medium transition hover:bg-surface"
             >
               Ingresar
             </button>

@@ -1,7 +1,8 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import { X } from "lucide-react";
+/* eslint-disable @next/next/no-img-element */
+import { useEffect, useMemo, useState } from "react";
+import { ImagePlus, X } from "lucide-react";
 import type { AllowedGender, NewPlan } from "@/lib/types";
 import { TAGS, TAG_COLOR_VAR, ZONES } from "@/lib/constants";
 import { weekendOptions, type WeekendOption } from "@/lib/dates";
@@ -11,12 +12,15 @@ type Props = {
   creatorName: string;
   creatorAvatarUrl: string | null;
   onClose: () => void;
-  onSubmit: (plan: NewPlan) => Promise<string | null>; // devuelve mensaje de error o null
+  onSubmit: (plan: NewPlan, image: File | null) => Promise<string | null>; // devuelve mensaje de error o null
 };
 
 const inputClass =
-  "w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-sm outline-none transition focus:border-ink";
+  "w-full rounded-xl border border-line bg-surface px-3 py-2.5 text-base outline-none sm:text-sm transition focus:border-ink";
 const labelClass = "mb-1.5 block text-sm font-semibold";
+
+const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 
 export default function PlanFormModal({ creatorName, creatorAvatarUrl, onClose, onSubmit }: Props) {
   const weekends = useMemo(() => weekendOptions(), []);
@@ -32,6 +36,19 @@ export default function PlanFormModal({ creatorName, creatorAvatarUrl, onClose, 
   const [groupLink, setGroupLink] = useState("");
   const [phone, setPhone] = useState("");
   const [instagram, setInstagram] = useState("");
+  const [image, setImage] = useState<File | null>(null);
+  const preview = useMemo(() => (image ? URL.createObjectURL(image) : null), [image]);
+  useEffect(() => () => {
+    if (preview) URL.revokeObjectURL(preview);
+  }, [preview]);
+
+  function pickImage(file: File | undefined) {
+    if (!file) return;
+    if (!IMAGE_TYPES.includes(file.type)) return setError("La foto tiene que ser jpg, png o webp.");
+    if (file.size > MAX_IMAGE_BYTES) return setError("La foto pesa más de 5 MB. Probá con una más liviana.");
+    setError(null);
+    setImage(file);
+  }
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -78,7 +95,7 @@ export default function PlanFormModal({ creatorName, creatorAvatarUrl, onClose, 
       whatsapp_number: cleanNumber || null,
       instagram_user: cleanIg || null,
       image_url: null,
-    });
+    }, image);
     setSaving(false);
     if (err) setError(err);
   }
@@ -222,6 +239,39 @@ export default function PlanFormModal({ creatorName, creatorAvatarUrl, onClose, 
                 ))}
               </div>
             </div>
+          </div>
+
+          <div>
+            <span className={labelClass}>
+              Foto <span className="font-normal text-muted">(opcional · jpg, png o webp, máx. 5 MB)</span>
+            </span>
+            {preview ? (
+              <div className="relative">
+                <img src={preview} alt="Vista previa" className="aspect-video w-full rounded-xl object-cover" />
+                <button
+                  type="button"
+                  onClick={() => setImage(null)}
+                  className="absolute right-2 top-2 rounded-full bg-black/60 p-1.5 text-white"
+                  aria-label="Sacar foto"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+            ) : (
+              <label className="flex aspect-[16/6] cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-line bg-surface text-sm text-muted transition hover:border-ink">
+                <ImagePlus className="h-5 w-5" />
+                Subí una foto del plan
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  className="sr-only"
+                  onChange={(e) => {
+                    pickImage(e.target.files?.[0]);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            )}
           </div>
 
           <fieldset className="space-y-2.5">
