@@ -25,13 +25,12 @@ export const metadata: Metadata = {
       "Publicá planes para el finde en Rosario y sumate a los de otros con un toque.",
     url: "https://me-copa.vercel.app",
     siteName: "MeCopa",
-    images: ["/og.png"],
+
     locale: "es_AR",
     type: "website",
   },
   twitter: {
     card: "summary_large_image",
-    images: ["/og.png"],
   },
 };
 
