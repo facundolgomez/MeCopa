@@ -3,7 +3,7 @@
 /* eslint-disable @next/next/no-img-element */
 import { useEffect, useMemo, useState } from "react";
 import { ImagePlus, X } from "lucide-react";
-import type { AllowedGender, NewPlan } from "@/lib/types";
+import type { AllowedGender, NewContacts, NewPlan } from "@/lib/types";
 import { TAGS, TAG_COLOR_VAR, ZONES } from "@/lib/constants";
 import { weekendOptions, type WeekendOption } from "@/lib/dates";
 import { cleanInstagram, cleanPhone } from "@/lib/contact";
@@ -12,7 +12,7 @@ type Props = {
   creatorName: string;
   creatorAvatarUrl: string | null;
   onClose: () => void;
-  onSubmit: (plan: NewPlan, image: File | null) => Promise<string | null>; // devuelve mensaje de error o null
+  onSubmit: (plan: NewPlan, contacts: NewContacts, image: File | null) => Promise<string | null>; // devuelve mensaje de error o null
 };
 
 const inputClass =
@@ -80,22 +80,27 @@ export default function PlanFormModal({ creatorName, creatorAvatarUrl, onClose, 
       return setError("El cupo tiene que ser entre 2 y 50 personas.");
 
     setSaving(true);
-    const err = await onSubmit({
-      creator_name: creatorName,
-      creator_avatar_url: creatorAvatarUrl,
-      title: cleanTitle,
-      description: description.trim() || null,
-      tags,
-      zone,
-      event_date: date,
-      event_time: time,
-      capacity: cap,
-      allowed_gender: gender,
-      whatsapp_group_link: cleanGroup || null,
-      whatsapp_number: cleanNumber || null,
-      instagram_user: cleanIg || null,
-      image_url: null,
-    }, image);
+    const err = await onSubmit(
+      {
+        creator_name: creatorName,
+        creator_avatar_url: creatorAvatarUrl,
+        title: cleanTitle,
+        description: description.trim() || null,
+        tags,
+        zone,
+        event_date: date,
+        event_time: time,
+        capacity: cap,
+        allowed_gender: gender,
+        image_url: null,
+      },
+      {
+        whatsapp_group_link: cleanGroup || null,
+        whatsapp_number: cleanNumber || null,
+        instagram_user: cleanIg || null,
+      },
+      image
+    );
     setSaving(false);
     if (err) setError(err);
   }

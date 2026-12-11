@@ -2,7 +2,7 @@
 "use client";
 
 import { AtSign, Calendar, Clock, MapPin, MessageCircle, Phone, Trash2, Users } from "lucide-react";
-import type { Participant, Plan } from "@/lib/types";
+import type { Participant, Plan, PlanContacts } from "@/lib/types";
 import { GENDER_LABEL } from "@/lib/constants";
 import { friendlyDate, shortTime } from "@/lib/dates";
 import { contactLinks, contactSummary } from "@/lib/contact";
@@ -12,6 +12,7 @@ import TagChip from "./TagChip";
 type Props = {
   plan: Plan;
   participants: Participant[];
+  contacts?: PlanContacts; // solo llega si el usuario está adentro
   userId: string | null;
   userGender: string | null;
   busy?: boolean;
@@ -20,7 +21,7 @@ type Props = {
   onDelete?: (plan: Plan) => void;
 };
 
-export default function PlanCard({ plan, participants, userId, userGender, busy, onJoin, onLeave, onDelete }: Props) {
+export default function PlanCard({ plan, participants, contacts, userId, userGender, busy, onJoin, onLeave, onDelete }: Props) {
   const count = participants.length;
   const isFull = plan.capacity !== null && count >= plan.capacity;
   const isMine = userId === plan.creator_id;
@@ -35,7 +36,8 @@ export default function PlanCard({ plan, participants, userId, userGender, busy,
         ? `${count}/${plan.capacity} · Completo`
         : `${count}/${plan.capacity}`;
 
-  const ContactIcon = plan.whatsapp_group_link ? MessageCircle : plan.whatsapp_number ? Phone : AtSign;
+  const types = plan.contact_types ?? [];
+  const ContactIcon = types.includes("whatsapp_group") ? MessageCircle : types.includes("whatsapp_number") ? Phone : AtSign;
 
   return (
     <article className="flex flex-col rounded-2xl border border-line bg-bg p-4 transition hover:shadow-[0_6px_24px_rgba(0,0,0,0.06)]">
@@ -101,9 +103,9 @@ export default function PlanCard({ plan, participants, userId, userGender, busy,
           <span className={`flex items-center gap-1.5 font-medium ${isFull ? "text-disabled" : ""}`}>
             <Users className="h-4 w-4" /> {counter}
           </span>
-          {!isIn && (
+          {!isIn && types.length > 0 && (
             <span className="flex min-w-0 items-center gap-1.5 truncate text-xs text-muted">
-              <ContactIcon className="h-3.5 w-3.5 shrink-0" /> {contactSummary(plan)}
+              <ContactIcon className="h-3.5 w-3.5 shrink-0" /> {contactSummary(types)}
             </span>
           )}
         </div>
@@ -113,7 +115,8 @@ export default function PlanCard({ plan, participants, userId, userGender, busy,
             <div className="rounded-xl bg-success/10 px-3 py-2 text-center text-sm font-semibold text-success">
               ¡Ya estás adentro!
             </div>
-            {contactLinks(plan).map((l) => (
+            {!contacts && <p className="py-1 text-center text-xs text-muted">Cargando contacto...</p>}
+            {contacts && contactLinks(contacts).map((l) => (
               <a
                 key={l.kind}
                 href={l.href}

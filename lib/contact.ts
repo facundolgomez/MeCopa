@@ -1,4 +1,4 @@
-import type { Plan } from "./types";
+import type { ContactType, PlanContacts } from "./types";
 
 /** "+54 9 341 123-4567" -> "5493411234567" */
 export function cleanPhone(input: string): string {
@@ -17,22 +17,25 @@ export function cleanInstagram(input: string): string {
 
 export type ContactLink = { kind: "group" | "phone" | "instagram"; label: string; href: string };
 
-export function contactLinks(plan: Plan): ContactLink[] {
+export function contactLinks(c: PlanContacts): ContactLink[] {
   const links: ContactLink[] = [];
-  if (plan.whatsapp_group_link)
-    links.push({ kind: "group", label: "Entrar al grupo de WhatsApp", href: plan.whatsapp_group_link });
-  if (plan.whatsapp_number)
-    links.push({ kind: "phone", label: "Escribir por WhatsApp", href: `https://wa.me/${plan.whatsapp_number}` });
-  if (plan.instagram_user)
-    links.push({ kind: "instagram", label: "Ver Instagram", href: `https://instagram.com/${plan.instagram_user}` });
+  if (c.whatsapp_group_link)
+    links.push({ kind: "group", label: "Entrar al grupo de WhatsApp", href: c.whatsapp_group_link });
+  if (c.whatsapp_number)
+    links.push({ kind: "phone", label: "Escribir por WhatsApp", href: `https://wa.me/${c.whatsapp_number}` });
+  if (c.instagram_user)
+    links.push({ kind: "instagram", label: "Ver Instagram", href: `https://instagram.com/${c.instagram_user}` });
   return links;
 }
 
+const TYPE_LABEL: Record<ContactType, string> = {
+  whatsapp_group: "grupo de WhatsApp",
+  whatsapp_number: "WhatsApp",
+  instagram: "Instagram",
+};
+
 /** Texto corto del tipo de contacto, sin revelar el dato */
-export function contactSummary(plan: Plan): string {
-  const parts: string[] = [];
-  if (plan.whatsapp_group_link) parts.push("grupo de WhatsApp");
-  if (plan.whatsapp_number) parts.push("WhatsApp");
-  if (plan.instagram_user) parts.push("Instagram");
-  return `Contacto: ${parts.join(" · ")}`;
+export function contactSummary(types: ContactType[]): string {
+  if (types.length === 0) return "";
+  return `Contacto: ${types.map((t) => TYPE_LABEL[t]).join(" · ")}`;
 }

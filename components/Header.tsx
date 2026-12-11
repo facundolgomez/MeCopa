@@ -1,8 +1,9 @@
 "use client";
 
 import type { User } from "@supabase/supabase-js";
-import { LogOut, Plus } from "lucide-react";
+import { LogOut, Plus, UserX } from "lucide-react";
 import { useState } from "react";
+import { displayName } from "@/lib/user";
 import Avatar from "./Avatar";
 
 export default function Header({
@@ -10,14 +11,16 @@ export default function Header({
   onPublish,
   onLogin,
   onLogout,
+  onDeleteAccount,
 }: {
   user: User | null;
   onPublish: () => void;
   onLogin: () => void;
   onLogout: () => void;
+  onDeleteAccount: () => void;
 }) {
   const [menuOpen, setMenuOpen] = useState(false);
-  const name = (user?.user_metadata?.full_name as string) ?? user?.email ?? "";
+  const name = displayName(user);
 
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-bg/90 backdrop-blur">
@@ -58,6 +61,15 @@ export default function Header({
                     className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm text-muted hover:bg-surface"
                   >
                     <LogOut className="h-4 w-4" /> Cerrar sesión
+                  </button>
+                  <button
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onDeleteAccount();
+                    }}
+                    className="flex w-full items-center gap-2 rounded-xl px-3 py-2 text-sm text-muted hover:bg-surface hover:text-accent"
+                  >
+                    <UserX className="h-4 w-4" /> Eliminar mi cuenta
                   </button>
                 </div>
               )}

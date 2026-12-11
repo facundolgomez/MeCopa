@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { User } from "@supabase/supabase-js";
 import { getSupabase } from "@/lib/supabase";
-import type { Gender, NewPlan, Participant, Plan } from "@/lib/types";
+import { PARTICIPANT_COLUMNS, type Gender, type NewContacts, type NewPlan, type Participant, type Plan, type PlanContacts } from "@/lib/types";
+import { displayName } from "@/lib/user";
 import { todayISO, weekdayOf } from "@/lib/dates";
 import Header from "./Header";
 import PlanCard from "./PlanCard";
@@ -30,12 +31,14 @@ export default function Dashboard() {
   const [user, setUser] = useState<User | null>(null);
   const [plans, setPlans] = useState<Plan[]>([]);
   const [participants, setParticipants] = useState<Participant[]>([]);
+  const [contacts, setContacts] = useState<Record<string, PlanContacts>>({});
   const [loading, setLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
   const [genderFor, setGenderFor] = useState<Plan | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [toDelete, setToDelete] = useState<Plan | null>(null);
   const [filters, setFilters] = useState<FilterState>(EMPTY_FILTERS);
+  const [confirmDeleteAccount, setConfirmDeleteAccount] = useState(false);
 
   const addParticipant = useCallback((row: Participant) => {
     setParticipants((prev) => (prev.some((p) => p.id === row.id) ? prev : [...prev, row]));
@@ -64,6 +67,12 @@ export default function Dashboard() {
     setUser(null);
   }, [supabase]);
 
+  // Los contactos son del usuario logueado: al cambiar de usuario se descartan
+  const userId = user?.id ?? null;
+  useEffect(() => {
+    setContacts({});
+  }, [userId]);
+
   // ---------- Datos ----------
   const load = useCallback(async () => {
     const today = todayISO();
@@ -80,7 +89,7 @@ export default function Dashboard() {
     }
     const ids = (planRows ?? []).map((p: Plan) => p.id);
     const { data: partRows } = ids.length
-      ? await supabase.from("participants").select("*").in("plan_id", ids)
+      ? await supabase.from("participants").select(PARTICIPANT_COLUMNS).in("plan_id", ids)
       : { data: [] };
     setPlans(planRows ?? []);
     setParticipants(partRows ?? []);
@@ -100,13 +109,19 @@ export default function Dashboard() {
         if (plan.event_date < todayISO()) return;
         setPlans((prev) => (prev.some((p) => p.id === plan.id) ? prev : [...prev, plan]));
       })
+      .on("postgres_changes", { event: "UPDATE", schema: "public", table: "plans" }, (payload) => {
+        // Por ejemplo, contact_types se completa después de crear el plan
+        const plan = payload.new as Plan;
+        setPlans((prev) => prev.map((p) => (p.id === plan.id ? { ...p, ...plan } : p)));
+      })
       .on("postgres_changes", { event: "DELETE", schema: "public", table: "plans" }, (payload) => {
         const id = (payload.old as { id: string }).id;
         setPlans((prev) => prev.filter((p) => p.id !== id));
         setParticipants((prev) => prev.filter((p) => p.plan_id !== id));
       })
       .on("postgres_changes", { event: "INSERT", schema: "public", table: "participants" }, (payload) => {
-        addParticipant(payload.new as Participant);
+        const { id, plan_id, user_id, display_name, created_at } = payload.new as Participant;
+        addParticipant({ id, plan_id, user_id, display_name, created_at });
       })
       .on("postgres_changes", { event: "DELETE", schema: "public", table: "participants" }, (payload) => {
         // Con RLS, el DELETE solo trae el id
@@ -124,6 +139,36 @@ export default function Dashboard() {
     for (const p of participants) (map[p.plan_id] ??= []).push(p);
     return map;
   }, [participants]);
+
+  // ---------- Contactos: solo de los planes en los que el usuario está adentro ----------
+  const myPlanIdsKey = useMemo(
+    () =>
+      userId
+        ? participants
+            .filter((p) => p.user_id === userId)
+            .map((p) => p.plan_id)
+            .sort()
+            .join(",")
+        : "",
+    [participants, userId]
+  );
+
+  useEffect(() => {
+    const missing = myPlanIdsKey.split(",").filter((id) => id && !contacts[id]);
+    if (missing.length === 0) return;
+    let cancelled = false;
+    supabase
+      .from("plan_contacts")
+      .select("plan_id, whatsapp_group_link, whatsapp_number, instagram_user")
+      .in("plan_id", missing)
+      .then(({ data }) => {
+        if (cancelled || !data?.length) return;
+        setContacts((prev) => ({ ...prev, ...Object.fromEntries(data.map((c) => [c.plan_id, c as PlanContacts])) }));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [myPlanIdsKey, contacts, supabase]);
 
   // Vigentes, ordenados por fecha y hora, completos al final
   const sortedPlans = useMemo(() => {
@@ -160,7 +205,7 @@ export default function Dashboard() {
     setShowForm(true);
   }
 
-  async function createPlan(newPlan: NewPlan, image: File | null): Promise<string | null> {
+  async function createPlan(newPlan: NewPlan, newContacts: NewContacts, image: File | null): Promise<string | null> {
     if (!user) return "Iniciá sesión para publicar.";
 
     // 1) Subimos la foto (si hay) a plan-images/<user_id>/<archivo>
@@ -175,11 +220,17 @@ export default function Dashboard() {
       newPlan.image_url = supabase.storage.from(IMAGE_BUCKET).getPublicUrl(imagePath).data.publicUrl;
     }
 
-    // 2) Creamos el plan
-    const { error } = await supabase.from("plans").insert(newPlan);
-    if (error) {
+    // 2) Creamos el plan y después sus contactos (tabla aparte, protegida)
+    const fail = async () => {
       if (imagePath) await supabase.storage.from(IMAGE_BUCKET).remove([imagePath]);
       return "No pudimos publicar el plan. Revisá los datos y probá de nuevo.";
+    };
+    const { data: created, error } = await supabase.from("plans").insert(newPlan).select("id").single();
+    if (error || !created) return fail();
+    const { error: contactErr } = await supabase.from("plan_contacts").insert({ plan_id: created.id, ...newContacts });
+    if (contactErr) {
+      await supabase.from("plans").delete().eq("id", created.id);
+      return fail();
     }
     setShowForm(false);
     toast("Plan publicado");
@@ -232,14 +283,14 @@ export default function Dashboard() {
       .from("participants")
       .insert({
         plan_id: plan.id,
-        display_name: (user.user_metadata?.full_name as string) || user.email || "Anónimo",
+        display_name: displayName(user),
         gender,
       })
-      .select()
+      .select(PARTICIPANT_COLUMNS)
       .single();
     setBusyId(null);
     if (error) return toast(dbErrorMessage(error), "error");
-    addParticipant(data as Participant);
+    addParticipant(data as Participant); // dispara la carga de los contactos del plan
     toast("¡Ya estás adentro!");
   }
 
@@ -253,9 +304,25 @@ export default function Dashboard() {
     toast("Te bajaste del plan");
   }
 
+  async function deleteAccount() {
+    setConfirmDeleteAccount(false);
+    const { error } = await supabase.functions.invoke("delete-account", { method: "POST" });
+    if (error) return toast("No pudimos eliminar tu cuenta. Probá de nuevo.", "error");
+    await supabase.auth.signOut({ scope: "local" });
+    setUser(null);
+    toast("Listo, eliminamos tu cuenta.");
+    await load();
+  }
+
   return (
     <div className="min-h-dvh">
-      <Header user={user} onPublish={openForm} onLogin={login} onLogout={logout} />
+      <Header
+        user={user}
+        onPublish={openForm}
+        onLogin={login}
+        onLogout={logout}
+        onDeleteAccount={() => setConfirmDeleteAccount(true)}
+      />
 
       <main className="mx-auto max-w-6xl px-4 pb-16 pt-4">
         <div className="mb-5">
@@ -284,6 +351,7 @@ export default function Dashboard() {
                 key={plan.id}
                 plan={plan}
                 participants={participantsByPlan[plan.id] ?? []}
+                contacts={contacts[plan.id]}
                 userId={user?.id ?? null}
                 userGender={userGender}
                 busy={busyId === plan.id}
@@ -298,7 +366,7 @@ export default function Dashboard() {
 
       {showForm && user && (
         <PlanFormModal
-          creatorName={(user.user_metadata?.full_name as string) || user.email || "Anónimo"}
+          creatorName={displayName(user)}
           creatorAvatarUrl={(user.user_metadata?.avatar_url as string) ?? null}
           onClose={() => setShowForm(false)}
           onSubmit={createPlan}
@@ -312,6 +380,15 @@ export default function Dashboard() {
           confirmLabel="Borrar"
           onConfirm={deletePlan}
           onClose={() => setToDelete(null)}
+        />
+      )}
+      {confirmDeleteAccount && (
+        <ConfirmModal
+          title="¿Eliminar tu cuenta?"
+          message="Se borran tus planes (con sus fotos), tus participaciones y tu usuario. No se puede deshacer."
+          confirmLabel="Eliminar"
+          onConfirm={deleteAccount}
+          onClose={() => setConfirmDeleteAccount(false)}
         />
       )}
       {genderFor && <GenderModal onPick={pickGender} onClose={() => setGenderFor(null)} />}
